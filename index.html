@@ -1,0 +1,1393 @@
+<!DOCTYPE html>
+<html lang="pl" class="light">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Odkrywca Świata – Gra Geograficzno-Podróżnicza</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Tone.js do generowania muzyki w tle i efektów dźwiękowych bez zewnętrznych plików -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+    <!-- Font Awesome dla ikon -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Google Fonts: Inter & Plus Jakarta Sans -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
+    
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        display: ['Plus Jakarta Sans', 'sans-serif'],
+                    },
+                    colors: {
+                        brand: {
+                            50: '#f0f9ff',
+                            100: '#e0f2fe',
+                            500: '#0ea5e9',
+                            600: '#0284c7',
+                            700: '#0369a1',
+                            900: '#0c4a6e',
+                        },
+                        adventure: {
+                            500: '#f59e0b',
+                            600: '#d97706',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        /* Niestandardowe animacje i style dla gry */
+        body {
+            transition: background-color 0.3s ease, color 0.3s ease;
+        }
+        
+        .card-hover {
+            transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.2s ease;
+        }
+        .card-hover:hover {
+            transform: translateY(-4px);
+        }
+
+        .btn-game {
+            transition: all 0.15s ease;
+            box-shadow: 0 4px 0 rgba(0, 0, 0, 0.2);
+        }
+        .btn-game:active {
+            transform: translateY(3px);
+            box-shadow: 0 1px 0 rgba(0, 0, 0, 0.2);
+        }
+
+        /* Animacja pulsującego kompasu */
+        @keyframes spin-slow {
+            0% { transform: rotate(0deg); }
+            25% { transform: rotate(15deg); }
+            75% { transform: rotate(-15deg); }
+            100% { transform: rotate(0deg); }
+        }
+        .compass-anim {
+            animation: spin-slow 6s infinite ease-in-out;
+        }
+
+        /* Pasek przewijania */
+        ::-webkit-scrollbar {
+            width: 8px;
+            height: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #94a3b8;
+            border-radius: 4px;
+        }
+        .dark ::-webkit-scrollbar-thumb {
+            background: #475569;
+        }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-800 dark:bg-slate-950 dark:text-slate-100 min-h-screen flex flex-col selection:bg-brand-500 selection:text-white">
+
+    <!-- Komunikat systemowy (zamiast alert()) -->
+    <div id="toast-container" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+    <!-- Górny pasek nawigacyjny i status gracza -->
+    <header class="sticky top-0 z-40 bg-white/90 dark:bg-slate-900/90 backdrop-blur-md border-b border-slate-200 dark:border-slate-800 shadow-sm">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="flex items-center justify-between h-16">
+                <!-- Logo i Tytuł -->
+                <div class="flex items-center gap-3 cursor-pointer" onclick="switchTab('game')">
+                    <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-brand-500 to-emerald-500 flex items-center justify-center text-white shadow-md">
+                        <i class="fa-solid fa-compass text-xl compass-anim"></i>
+                    </div>
+                    <div>
+                        <h1 class="font-display font-extrabold text-lg sm:text-xl tracking-tight bg-gradient-to-r from-brand-600 to-emerald-600 dark:from-brand-400 dark:to-emerald-400 bg-clip-text text-transparent">
+                            Odkrywca Świata
+                        </h1>
+                        <p class="text-[11px] text-slate-500 dark:text-slate-400 hidden sm:block">Geografia • Historia • Podróże • Wiedza</p>
+                    </div>
+                </div>
+
+                <!-- Statystyki Gracza (Widoczne na tablet/desktop) -->
+                <div class="hidden md:flex items-center gap-4 bg-slate-100 dark:bg-slate-800/80 px-4 py-1.5 rounded-full border border-slate-200 dark:border-slate-700">
+                    <div class="flex items-center gap-1.5 text-sm font-semibold text-amber-600 dark:text-amber-400" title="Punkty Doświadczenia Podróżnika">
+                        <i class="fa-solid fa-star"></i>
+                        <span id="header-xp">0</span> XP
+                    </div>
+                    <div class="w-px h-4 bg-slate-300 dark:bg-slate-600"></div>
+                    <div class="flex items-center gap-1.5 text-sm font-semibold text-emerald-600 dark:text-emerald-400" title="Odwiedzone miejsca / Odznaki">
+                        <i class="fa-solid fa-passport"></i>
+                        <span id="header-badges">0</span>/8
+                    </div>
+                    <div class="w-px h-4 bg-slate-300 dark:bg-slate-600"></div>
+                    <div class="text-xs font-medium px-2 py-0.5 rounded-md bg-brand-100 text-brand-700 dark:bg-brand-900/50 dark:text-brand-300" id="header-rank">
+                        Początkujący Turysta
+                    </div>
+                </div>
+
+                <!-- Kontrolki: Dźwięk, Muzyka, Tryb Ciemny, Autor -->
+                <div class="flex items-center gap-1.5 sm:gap-2">
+                    <!-- Przycisk Muzyki w tle -->
+                    <button id="btn-music" onclick="toggleMusic()" class="p-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition relative" title="Włącz/Wyłącz muzykę w tle">
+                        <i id="icon-music" class="fa-solid fa-music text-slate-400"></i>
+                        <span id="music-indicator" class="hidden absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-emerald-500 animate-ping"></span>
+                    </button>
+
+                    <!-- Przycisk Efektów Dźwiękowych -->
+                    <button id="btn-sfx" onclick="toggleSFX()" class="p-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-brand-600 dark:text-brand-400 transition" title="Efekty dźwiękowe (SFX)">
+                        <i id="icon-sfx" class="fa-solid fa-volume-high"></i>
+                    </button>
+
+                    <!-- Przycisk Trybu Ciemnego -->
+                    <button onclick="toggleDarkMode()" class="p-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-amber-400 transition" title="Przełącz tryb jasny/ciemny">
+                        <i id="icon-theme" class="fa-solid fa-moon"></i>
+                    </button>
+
+                    <!-- Przycisk O Autorze -->
+                    <button onclick="openAuthorModal()" class="p-2.5 sm:px-3 sm:py-2 rounded-xl bg-brand-50 hover:bg-brand-100 dark:bg-brand-900/40 dark:hover:bg-brand-900/60 text-brand-700 dark:text-brand-300 font-medium text-sm flex items-center gap-1.5 transition" title="Informacje o autorze">
+                        <i class="fa-solid fa-user-astronaut"></i>
+                        <span class="hidden sm:inline">Autor</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Pasek statystyk na mobile -->
+            <div class="flex md:hidden items-center justify-between py-2 border-t border-slate-100 dark:border-slate-800 text-xs">
+                <span class="font-semibold text-amber-600 dark:text-amber-400"><i class="fa-solid fa-star mr-1"></i><span id="mobile-xp">0</span> XP</span>
+                <span class="font-medium text-brand-600 dark:text-brand-400" id="mobile-rank">Początkujący Turysta</span>
+                <span class="font-semibold text-emerald-600 dark:text-emerald-400"><i class="fa-solid fa-passport mr-1"></i><span id="mobile-badges">0</span>/8</span>
+            </div>
+        </div>
+
+        <!-- Nawigacja Zakładek -->
+        <nav class="bg-slate-100/80 dark:bg-slate-900/60 border-t border-slate-200 dark:border-slate-800 overflow-x-auto">
+            <div class="max-w-7xl mx-auto px-4 flex space-x-1 sm:space-x-2 py-2">
+                <button onclick="switchTab('game')" id="tab-game" class="nav-tab active-tab px-3.5 py-2 rounded-xl text-sm font-semibold whitespace-nowrap flex items-center gap-2 transition bg-brand-600 text-white shadow-sm">
+                    <i class="fa-solid fa-gamepad"></i> Ekspedycja (Gra)
+                </button>
+                <button onclick="switchTab('atlas')" id="tab-atlas" class="nav-tab px-3.5 py-2 rounded-xl text-sm font-semibold whitespace-nowrap flex items-center gap-2 transition text-slate-600 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-800">
+                    <i class="fa-solid fa-mountain-sun"></i> Atlas, Szczyty i Historia
+                </button>
+                <button onclick="switchTab('planner')" id="tab-planner" class="nav-tab px-3.5 py-2 rounded-xl text-sm font-semibold whitespace-nowrap flex items-center gap-2 transition text-slate-600 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-800">
+                    <i class="fa-solid fa-suitcase-rolling"></i> Biura Podróży i Społeczności
+                </button>
+                <button onclick="switchTab('library')" id="tab-library" class="nav-tab px-3.5 py-2 rounded-xl text-sm font-semibold whitespace-nowrap flex items-center gap-2 transition text-slate-600 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-800">
+                    <i class="fa-solid fa-book-atlas"></i> Zweryfikowane Źródła i Filmy
+                </button>
+            </div>
+        </nav>
+    </header>
+
+    <!-- Główna zawartość aplikacji -->
+    <main class="flex-grow max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6">
+
+        <!-- ===================================================================== -->
+        <!-- SEKCJA 1: GRA PRZYGODOWO-EDUKACYJNA (EKSPEDYCJA)                      -->
+        <!-- ===================================================================== -->
+        <section id="view-game" class="space-y-6">
+            <!-- Baner powitalny / Wybór trybu gry -->
+            <div class="bg-gradient-to-r from-brand-700 via-brand-600 to-emerald-600 rounded-2xl p-6 sm:p-8 text-white shadow-lg relative overflow-hidden">
+                <div class="relative z-10 max-w-3xl">
+                    <span class="inline-block px-3 py-1 rounded-full bg-white/20 backdrop-blur-sm text-xs font-bold uppercase tracking-wider mb-3">
+                        Tryb Edukacyjno-Rozrywkowy
+                    </span>
+                    <h2 class="font-display text-2xl sm:text-3xl font-extrabold mb-2">Wyrusz w podróż dookoła świata!</h2>
+                    <p class="text-brand-100 text-sm sm:text-base mb-5 leading-relaxed">
+                        Sprawdź swoją wiedzę z geografii, historii powstawania zabytków, topografii najwyższych szczytów oraz sztuki taniego i bezpiecznego podróżowania (autostop, organizacja wypraw). Zdobywaj punkty XP i pieczątki w paszporcie!
+                    </p>
+                    <div class="flex flex-wrap gap-3">
+                        <button onclick="startQuiz('all')" class="btn-game px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-sm flex items-center gap-2">
+                            <i class="fa-solid fa-play"></i> Rozpocznij Ekspedycję (Wszystkie kategorie)
+                        </button>
+                        <button onclick="startQuiz('peaks')" class="btn-game px-4 py-2.5 rounded-xl bg-white/15 hover:bg-white/25 backdrop-blur-sm text-white font-semibold text-sm flex items-center gap-2 border border-white/20">
+                            <i class="fa-solid fa-mountain"></i> Wyzwanie: Szczyty Świata
+                        </button>
+                        <button onclick="startQuiz('history')" class="btn-game px-4 py-2.5 rounded-xl bg-white/15 hover:bg-white/25 backdrop-blur-sm text-white font-semibold text-sm flex items-center gap-2 border border-white/20">
+                            <i class="fa-solid fa-landmark"></i> Historia Zabytków
+                        </button>
+                        <button onclick="startQuiz('travel')" class="btn-game px-4 py-2.5 rounded-xl bg-white/15 hover:bg-white/25 backdrop-blur-sm text-white font-semibold text-sm flex items-center gap-2 border border-white/20">
+                            <i class="fa-solid fa-route"></i> Sztuka Podróży i Autostop
+                        </button>
+                    </div>
+                </div>
+                <!-- Dekoracyjna ikona w tle -->
+                <i class="fa-solid fa-earth-americas absolute -right-8 -bottom-10 text-[180px] text-white/10 pointer-events-none"></i>
+            </div>
+
+            <!-- Kontener aktywnego Quizu -->
+            <div id="quiz-arena" class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-6 shadow-sm">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-4 mb-6 border-b border-slate-100 dark:border-slate-800">
+                    <div>
+                        <span id="quiz-category-badge" class="text-xs font-bold uppercase tracking-wider px-2.5 py-1 rounded-md bg-brand-100 text-brand-700 dark:bg-brand-900/50 dark:text-brand-300">
+                            Kategoria: Ogólna
+                        </span>
+                        <h3 class="text-sm text-slate-500 dark:text-slate-400 mt-1">Pytanie <span id="quiz-current-num" class="font-bold text-slate-800 dark:text-white">1</span> z <span id="quiz-total-num">10</span></h3>
+                    </div>
+                    <div class="flex items-center gap-3">
+                        <div class="text-xs text-slate-500 dark:text-slate-400">
+                            Seria poprawnych: <span id="quiz-streak" class="font-bold text-emerald-600 dark:text-emerald-400">0</span> 🔥
+                        </div>
+                        <button onclick="resetProgress()" class="text-xs text-rose-500 hover:underline" title="Zresetuj postęp gry">
+                            Resetuj postęp
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Treść pytania -->
+                <div id="quiz-question-box" class="space-y-6">
+                    <h4 id="quiz-question-text" class="font-display text-xl sm:text-2xl font-bold text-slate-900 dark:text-white leading-snug">
+                        Ładowanie pytania...
+                    </h4>
+
+                    <!-- Opcje odpowiedzi -->
+                    <div id="quiz-options" class="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                        <!-- Generowane dynamicznie przez JS -->
+                    </div>
+
+                    <!-- Wyjaśnienie historyczno-geograficzne po odpowiedzi -->
+                    <div id="quiz-explanation" class="hidden rounded-xl p-4 sm:p-5 bg-slate-50 dark:bg-slate-800/80 border-l-4 border-brand-500 space-y-2">
+                        <div class="flex items-center gap-2 font-bold text-sm" id="quiz-feedback-title">
+                            <!-- Poprawna / Błędna -->
+                        </div>
+                        <p id="quiz-explanation-text" class="text-sm text-slate-700 dark:text-slate-300 leading-relaxed"></p>
+                        <div class="pt-2 flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 dark:border-slate-700">
+                            <span id="quiz-source-tag" class="text-xs text-slate-500 dark:text-slate-400 italic"></span>
+                            <button onclick="nextQuestion()" class="btn-game px-5 py-2 rounded-xl bg-brand-600 hover:bg-brand-500 text-white font-semibold text-sm">
+                                Następny cel podróży <i class="fa-solid fa-arrow-right ml-1"></i>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Wirtualny Paszport Podróżnika (Odznaki do zdobycia) -->
+            <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-6 shadow-sm">
+                <div class="flex items-center justify-between mb-4">
+                    <div>
+                        <h3 class="font-display text-lg font-bold flex items-center gap-2">
+                            <i class="fa-solid fa-passport text-brand-500"></i> Twój Wirtualny Paszport i Odznaki
+                        </h3>
+                        <p class="text-xs text-slate-500 dark:text-slate-400">Zdobywaj punkty XP w quizie i odkrywaj atlas, aby odblokować wszystkie pieczątki.</p>
+                    </div>
+                </div>
+                <div id="badges-grid" class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                    <!-- Generowane przez JS -->
+                </div>
+            </div>
+        </section>
+
+        <!-- ===================================================================== -->
+        <!-- SEKCJA 2: ATLAS, NAJWYŻSZE SZCZYTY I CIEKAWOSTKI HISTORYCZNE           -->
+        <!-- ===================================================================== -->
+        <section id="view-atlas" class="hidden space-y-6">
+            <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-white dark:bg-slate-900 p-6 rounded-2xl border border-slate-200 dark:border-slate-800">
+                <div>
+                    <h2 class="font-display text-2xl font-bold">Atlas Świata, Szczyty i Zabytki</h2>
+                    <p class="text-sm text-slate-600 dark:text-slate-400 mt-1">
+                        Zweryfikowane dane geograficzne i historyczne. Kliknij kartę, aby poznać historię powstania oraz wskazówki dojazdu.
+                    </p>
+                </div>
+                <!-- Filtry Atlasu -->
+                <div class="flex flex-wrap gap-2">
+                    <button onclick="filterAtlas('all')" class="atlas-filter-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-brand-600 text-white">Wszystkie</button>
+                    <button onclick="filterAtlas('peak')" class="atlas-filter-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">Najwyższe Szczyty</button>
+                    <button onclick="filterAtlas('monument')" class="atlas-filter-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">Zabytki i Historia</button>
+                    <button onclick="filterAtlas('nature')" class="atlas-filter-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">Cuda Natury</button>
+                </div>
+            </div>
+
+            <!-- Nota metodologiczna (Zgodnie z wymogiem uczciwości o braku danych) -->
+            <div class="bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60 rounded-xl p-4 flex items-start gap-3 text-xs sm:text-sm text-amber-900 dark:text-amber-200">
+                <i class="fa-solid fa-circle-info text-amber-600 dark:text-amber-400 mt-0.5 text-base"></i>
+                <div>
+                    <strong>Informacja o weryfikacji danych:</strong> Wysokości szczytów podano według oficjalnych pomiarów geodezyjnych (np. wspólny pomiar Chin i Nepalu dla Mount Everestu z 2020 r.: 8848,86 m n.p.m.). Ceny biletów wstępu i zezwoleń (permitów) zmieniają się sezonowo – tam, gdzie brakuje stałej taryfy, informujemy o tym wprost i odsyłamy do oficjalnych stron parków narodowych.
+                </div>
+            </div>
+
+            <!-- Siatka miejsc w Atlasie -->
+            <div id="atlas-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+                <!-- Generowane przez JS -->
+            </div>
+        </section>
+
+        <!-- ===================================================================== -->
+        <!-- SEKCJA 3: CENTRUM PODRÓŻNIKA (BIURA PODRÓŻY, GRUPY, FORA, AUTOSTOP)    -->
+        <!-- ===================================================================== -->
+        <section id="view-planner" class="hidden space-y-6">
+            <!-- Wprowadzenie i Transparentność Danych -->
+            <div class="bg-white dark:bg-slate-900 p-6 rounded-2xl border border-slate-200 dark:border-slate-800 space-y-3">
+                <h2 class="font-display text-2xl font-bold">Planer Wypraw, Biura Podróży i Społeczności</h2>
+                <p class="text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
+                    Jako aplikacja działająca po stronie przeglądarki bez płatnych komercyjnych interfejsów API biur podróży, <strong>nie wyświetlamy zmyślonych cen wycieczek „Last Minute” na żywo</strong>. Zamiast tego udostępniamy rzetelny przewodnik po sprawdzonych wyszukiwarkach, rejestrach organizatorów turystyki (TFG / UFG) oraz aktywnych forach i grupach podróżniczych.
+                </p>
+            </div>
+
+            <!-- Wyszukiwarka Społeczności, Grup i Forów Dyskusyjnych -->
+            <div class="bg-white dark:bg-slate-900 p-6 rounded-2xl border border-slate-200 dark:border-slate-800 space-y-4">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div>
+                        <h3 class="font-display text-lg font-bold flex items-center gap-2">
+                            <i class="fa-solid fa-users text-emerald-500"></i> Wyszukiwarka Grup, Forów i Społeczności Podróżniczych
+                        </h3>
+                        <p class="text-xs text-slate-500 dark:text-slate-400">Znajdź towarzyszy podróży, porady autostopowe, relacje z wypraw i fora dyskusyjne.</p>
+                    </div>
+                    <div class="relative w-full sm:w-72">
+                        <i class="fa-solid fa-magnifying-glass absolute left-3 top-3 text-slate-400 text-sm"></i>
+                        <input type="text" id="community-search" onkeyup="filterCommunities()" placeholder="Szukaj (np. autostop, góry, Azja)..." class="w-full pl-9 pr-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500">
+                    </div>
+                </div>
+
+                <div id="communities-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                    <!-- Generowane przez JS -->
+                </div>
+            </div>
+
+            <!-- Porównywarka Form Podróżowania i Organizatorów -->
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                <!-- Porównanie: Biuro Podróży vs Wyjazd Samodzielny / Autostop -->
+                <div class="bg-white dark:bg-slate-900 p-6 rounded-2xl border border-slate-200 dark:border-slate-800 space-y-4">
+                    <h3 class="font-display text-lg font-bold flex items-center gap-2">
+                        <i class="fa-solid fa-scale-balanced text-brand-500"></i> Porównanie Form Wyjazdu
+                    </h3>
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left text-xs sm:text-sm border-collapse">
+                            <thead>
+                                <tr class="border-b border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400">
+                                    <th class="py-2.5 pr-2">Kryterium</th>
+                                    <th class="py-2.5 px-2 text-brand-600 dark:text-brand-400">Biuro Podróży (Objazd / Wypoczynek)</th>
+                                    <th class="py-2.5 pl-2 text-emerald-600 dark:text-emerald-400">Na własną rękę / Autostop</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
+                                <tr>
+                                    <td class="py-3 pr-2 font-semibold">Bezpieczeństwo prawne</td>
+                                    <td class="py-3 px-2">Ochrona Turystycznego Funduszu Gwarancyjnego (TFG), opieka rezydenta.</td>
+                                    <td class="py-3 pl-2">Wymaga własnego ubezpieczenia KL/NNW i rejestracji w systemie Odyseusz MSZ.</td>
+                                </tr>
+                                <tr>
+                                    <td class="py-3 pr-2 font-semibold">Elastyczność trasy</td>
+                                    <td class="py-3 px-2">Sztywny harmonogram wycieczki objazdowej lub pobyt w jednym kurorcie.</td>
+                                    <td class="py-3 pl-2">Pełna dowolność zmiany trasy, noclegów i czasu zwiedzania.</td>
+                                </tr>
+                                <tr>
+                                    <td class="py-3 pr-2 font-semibold">Koszty</td>
+                                    <td class="py-3 px-2">Przewidywalny koszt pakietu (przelot + hotel + wyżywienie).</td>
+                                    <td class="py-3 pl-2">Możliwość minimalizacji kosztów (autostop, namiot, Couchsurfing, tanie linie).</td>
+                                </tr>
+                                <tr>
+                                    <td class="py-3 pr-2 font-semibold">Kontakt z kulturą</td>
+                                    <td class="py-3 px-2">Wiedza przekazywana przez licencjonowanego pilota wycieczek.</td>
+                                    <td class="py-3 pl-2">Bezpośredni, głęboki kontakt z lokalną społecznością i codziennym życiem.</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- Bezpieczne Sprawdzanie Biur Podróży i Porównywarek -->
+                <div class="bg-white dark:bg-slate-900 p-6 rounded-2xl border border-slate-200 dark:border-slate-800 space-y-4">
+                    <h3 class="font-display text-lg font-bold flex items-center gap-2">
+                        <i class="fa-solid fa-shield-halved text-amber-500"></i> Weryfikacja Biur i Porównywarki Ofert
+                    </h3>
+                    <p class="text-xs text-slate-500 dark:text-slate-400">
+                        Zanim wykupisz wycieczkę objazdową lub wypoczynkową (np. Itaka, Rainbow, TUI, Coral Travel, Grecos), sprawdź organizatora w oficjalnym rejestrze państwowym oraz porównaj oferty w niezależnych agregatorach:
+                    </p>
+                    <div class="space-y-2.5">
+                        <a href="https://ewidencja.ufg.pl/ewidencja/obywatel/ksiegi" target="_blank" rel="noopener noreferrer" class="flex items-center justify-between p-3 rounded-xl bg-slate-50 dark:bg-slate-800 hover:bg-brand-50 dark:hover:bg-slate-700/80 border border-slate-200 dark:border-slate-700 transition">
+                            <div>
+                                <div class="font-bold text-sm text-brand-700 dark:text-brand-300">Centralna Ewidencja Organizatorów Turystyki (UFG/TFG)</div>
+                                <div class="text-xs text-slate-500 dark:text-slate-400">Oficjalny rejestr rządowy – sprawdź legalność i gwarancje biura podróży</div>
+                            </div>
+                            <i class="fa-solid fa-arrow-up-right-from-square text-slate-400"></i>
+                        </a>
+                        <a href="https://www.wakacje.pl" target="_blank" rel="noopener noreferrer" class="flex items-center justify-between p-3 rounded-xl bg-slate-50 dark:bg-slate-800 hover:bg-brand-50 dark:hover:bg-slate-700/80 border border-slate-200 dark:border-slate-700 transition">
+                            <div>
+                                <div class="font-bold text-sm">Wakacje.pl – Multiagent i porównywarka ofert</div>
+                                <div class="text-xs text-slate-500 dark:text-slate-400">Zestawienie wycieczek objazdowych i wypoczynkowych wielu touroperatorów</div>
+                            </div>
+                            <i class="fa-solid fa-arrow-up-right-from-square text-slate-400"></i>
+                        </a>
+                        <a href="https://www.travelplanet.pl" target="_blank" rel="noopener noreferrer" class="flex items-center justify-between p-3 rounded-xl bg-slate-50 dark:bg-slate-800 hover:bg-brand-50 dark:hover:bg-slate-700/80 border border-slate-200 dark:border-slate-700 transition">
+                            <div>
+                                <div class="font-bold text-sm">Travelplanet.pl – Porównywarka wyjazdów</div>
+                                <div class="text-xs text-slate-500 dark:text-slate-400">Filtrowanie ofert wyjazdów zorganizowanych i opinie klientów</div>
+                            </div>
+                            <i class="fa-solid fa-arrow-up-right-from-square text-slate-400"></i>
+                        </a>
+                        <a href="https://www.skyscanner.pl" target="_blank" rel="noopener noreferrer" class="flex items-center justify-between p-3 rounded-xl bg-slate-50 dark:bg-slate-800 hover:bg-brand-50 dark:hover:bg-slate-700/80 border border-slate-200 dark:border-slate-700 transition">
+                            <div>
+                                <div class="font-bold text-sm">Skyscanner – Wyszukiwarka połączeń lotniczych</div>
+                                <div class="text-xs text-slate-500 dark:text-slate-400">Narzędzie dla podróżników organizujących wyprawy samodzielnie</div>
+                            </div>
+                            <i class="fa-solid fa-arrow-up-right-from-square text-slate-400"></i>
+                        </a>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ===================================================================== -->
+        <!-- SEKCJA 4: BIBLIOTEKA ZWERYFIKOWANYCH ŹRÓDEŁ, FILMÓW, MAP I INSTYTUCJI  -->
+        <!-- ===================================================================== -->
+        <section id="view-library" class="hidden space-y-6">
+            <div class="bg-white dark:bg-slate-900 p-6 rounded-2xl border border-slate-200 dark:border-slate-800">
+                <h2 class="font-display text-2xl font-bold">Biblioteka Oficjalnych Źródeł, Map i Dokumentów</h2>
+                <p class="text-sm text-slate-600 dark:text-slate-400 mt-1">
+                    Wyselekcjonowane, darmowe i legalne zasoby edukacyjne: publikacje ministerstw, towarzystw geograficznych, listy UNESCO, darmowe filmy dokumentalne oraz mapy topograficzne.
+                </p>
+
+                <!-- Kategorie zasobów -->
+                <div class="flex flex-wrap gap-2 mt-4">
+                    <button onclick="filterLibrary('all')" class="lib-filter-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-brand-600 text-white">Wszystkie zasoby</button>
+                    <button onclick="filterLibrary('gov')" class="lib-filter-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">Ministerstwa i Instytucje</button>
+                    <button onclick="filterLibrary('video')" class="lib-filter-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">Darmowe Filmy i Dokumenty</button>
+                    <button onclick="filterLibrary('maps')" class="lib-filter-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">Mapy i Przewodniki</button>
+                    <button onclick="filterLibrary('edu')" class="lib-filter-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">Stowarzyszenia, Fundacje i Wykłady</button>
+                </div>
+            </div>
+
+            <div id="library-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+                <!-- Generowane przez JS -->
+            </div>
+        </section>
+
+    </main>
+
+    <!-- Stopka z informacjami o autorze i źródłach -->
+    <footer class="bg-white dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800 mt-12 py-8">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-sm text-slate-500 dark:text-slate-400">
+            <div class="text-center sm:text-left">
+                <p class="font-semibold text-slate-800 dark:text-slate-200">Odkrywca Świata – Interaktywny Przewodnik i Gra Edukacyjna</p>
+                <p class="text-xs mt-1">Opracowano na podstawie zweryfikowanych źródeł (UNESCO, MSZ, PTTK, PTG, badania geodezyjne).</p>
+            </div>
+            <div class="flex items-center gap-3">
+                <span>Autor: <strong class="text-slate-800 dark:text-slate-200">Damian Kita</strong></span>
+                <a href="https://linktr.ee/kitadamian" target="_blank" rel="noopener noreferrer" class="px-3.5 py-1.5 rounded-xl bg-brand-600 hover:bg-brand-500 text-white font-semibold text-xs transition flex items-center gap-1.5 shadow-sm">
+                    <i class="fa-solid fa-link"></i> linktr.ee/kitadamian
+                </a>
+            </div>
+        </div>
+    </footer>
+
+    <!-- Modal: Szczegóły miejsca z Atlasu -->
+    <div id="atlas-modal" class="fixed inset-0 z-50 hidden bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-white dark:bg-slate-900 rounded-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto border border-slate-200 dark:border-slate-700 shadow-2xl p-6 space-y-4">
+            <div class="flex items-start justify-between gap-4 border-b border-slate-100 dark:border-slate-800 pb-4">
+                <div>
+                    <span id="modal-category" class="text-xs font-bold uppercase tracking-wider px-2.5 py-1 rounded-md bg-emerald-100 text-emerald-800 dark:bg-emerald-900/50 dark:text-emerald-300">Kategoria</span>
+                    <h3 id="modal-title" class="font-display text-2xl font-extrabold mt-2">Tytuł miejsca</h3>
+                    <p id="modal-location" class="text-sm text-slate-500 dark:text-slate-400 flex items-center gap-1.5 mt-0.5">
+                        <i class="fa-solid fa-location-dot text-rose-500"></i> <span>Lokalizacja</span>
+                    </p>
+                </div>
+                <button onclick="closeAtlasModal()" class="p-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-500">
+                    <i class="fa-solid fa-xmark text-lg"></i>
+                </button>
+            </div>
+            <div id="modal-body" class="space-y-4 text-sm text-slate-700 dark:text-slate-300 leading-relaxed">
+                <!-- Treść szczegółowa -->
+            </div>
+            <div class="pt-4 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
+                <a id="modal-map-link" href="#" target="_blank" rel="noopener noreferrer" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-xs flex items-center gap-2">
+                    <i class="fa-solid fa-map-location-dot"></i> Zobacz na OpenStreetMap
+                </a>
+                <button onclick="closeAtlasModal()" class="px-4 py-2 rounded-xl bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 font-semibold text-xs">
+                    Zamknij kartę
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal: Informacje o Autorze -->
+    <div id="author-modal" class="fixed inset-0 z-50 hidden bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-white dark:bg-slate-900 rounded-2xl max-w-md w-full border border-slate-200 dark:border-slate-700 shadow-2xl p-6 text-center space-y-4">
+            <div class="w-16 h-16 rounded-2xl bg-gradient-to-br from-brand-500 to-emerald-500 text-white flex items-center justify-center text-3xl mx-auto shadow-lg">
+                <i class="fa-solid fa-compass"></i>
+            </div>
+            <div>
+                <h3 class="font-display text-xl font-extrabold">O Autorze Projektu</h3>
+                <p class="text-brand-600 dark:text-brand-400 font-bold text-lg mt-1">Damian Kita</p>
+            </div>
+            <p class="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+                Twórca gry edukacyjno-podróżniczej „Odkrywca Świata”. Projekt powstał z pasji do geografii, historii świata, turystyki kwalifikowanej oraz dzielenia się sprawdzoną wiedzą podróżniczą.
+            </p>
+            <div class="pt-2">
+                <a href="https://linktr.ee/kitadamian" target="_blank" rel="noopener noreferrer" class="btn-game w-full py-3 px-4 rounded-xl bg-brand-600 hover:bg-brand-500 text-white font-bold text-sm flex items-center justify-center gap-2">
+                    <i class="fa-solid fa-globe"></i> Odwiedź profil: linktr.ee/kitadamian
+                </a>
+            </div>
+            <button onclick="closeAuthorModal()" class="text-xs text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 pt-2">
+                Zamknij okno
+            </button>
+        </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- LOGIKA JAVASCRIPT: BAZA WIEDZY, SILNIK GRY, AUDIO (TONE.JS)           -->
+    <!-- ===================================================================== -->
+    <script>
+        // ==========================================
+        // 1. BAZA PYTAŃ QUIZOWYCH (ZWERYFIKOWANE DANE)
+        // ==========================================
+        const quizDatabase = [
+            {
+                category: 'peaks',
+                categoryName: 'Najwyższe Szczyty Świata',
+                question: 'Jaka jest oficjalnie zatwierdzona w 2020 roku przez rządy Nepalu i Chin wysokość Mount Everestu (Czomolungmy)?',
+                options: [
+                    '8848,86 m n.p.m.',
+                    '8844,43 m n.p.m.',
+                    '8850,00 m n.p.m.',
+                    '8839,80 m n.p.m.'
+                ],
+                correct: 0,
+                explanation: '8 grudnia 2020 r. Nepal i Chiny ogłosiły wspólnie uzgodniony wynik pomiarów geodezyjnych: 8848,86 m n.p.m. Wcześniej Nepal uznawał pomiar z 1954 r. (8848 m), a Chiny pomiar wysokości skały z 2005 r. (8844,43 m).',
+                source: 'Źródło: Wspólny komunikat Departamentu Geodezji Nepalu i Ministerstwa Zasobów Naturalnych ChRL (2020).'
+            },
+            {
+                category: 'peaks',
+                categoryName: 'Korona Ziemi',
+                question: 'Który szczyt jest najwyższym wulkanem na Ziemi i jednocześnie najwyższym szczytem Ameryki Południowej (lub w zależności od definicji – wulkanem Ojos del Salado)?',
+                options: [
+                    'Aconcagua (6961 m n.p.m.) – najwyższy szczyt Ameryki Płd., lecz nie jest wulkanem',
+                    'Ojos del Salado (6893 m n.p.m.) – najwyższy czynny wulkan na Ziemi',
+                    'Kilimandżaro (5895 m n.p.m.) – najwyższy wulkan świata',
+                    'Chimborazo (6263 m n.p.m.) – najwyższy szczyt Andów'
+                ],
+                correct: 1,
+                explanation: 'Ojos del Salado (6893 m n.p.m.) na granicy Argentyny i Chile to najwyższy wulkan na Ziemi. Najwyższym szczytem Ameryki Południowej jest Aconcagua (6961 m n.p.m.), która ma pochodzenie tektoniczne (fałdowe), a nie wulkaniczne.',
+                source: 'Źródło: Smithsonian Institution – Global Volcanism Program.'
+            },
+            {
+                category: 'history',
+                categoryName: 'Historia Zabytków (UNESCO)',
+                question: 'W jakim celu i przez kogo zostało zbudowane inkaskie miasto Machu Picchu w XV wieku?',
+                options: [
+                    'Jako twierdza obronna przeciwko konkwistadorom Francisco Pizarro',
+                    'Jako królewska posiadłość i ośrodek ceremonialny za panowania władcy Pachacuteca',
+                    'Jako główny port handlowy nad rzeką Amazonką',
+                    'Jako grobowiec wszystkich władców Imperium Inków'
+                ],
+                correct: 1,
+                explanation: 'Machu Picchu zbudowano około 1450 roku za panowania Pachacuteca jako królewską posiadłość i centrum religijno-astronomiczne. Miasto zostało opuszczone ok. 1572 r. i nigdy nie zostało odkryte ani splądrowane przez Hiszpanów.',
+                source: 'Źródło: Lista Światowego Dziedzictwa UNESCO (nr ref. 274).'
+            },
+            {
+                category: 'history',
+                categoryName: 'Historia Zabytków',
+                question: 'Kto wykonał słynne rzeźby w Partenonie na ateńskim Akropolu w V wieku p.n.e.?',
+                options: [
+                    'Fidiasz wraz ze swoimi uczniami',
+                    'Praksyteles i Lizyp',
+                    'Myron z Eleuter',
+                    'Poliklet z Argos'
+                ],
+                correct: 0,
+                explanation: 'Partenon, świątynia poświęcona bogini Atenie Dziewicy, powstał w latach 447–432 p.n.e. z inicjatywy Peryklesa. Nad całością prac rzeźbiarskich (metopy, fryz panatenajski, przyczółki) czuwał wybitny rzeźbiarz Fidiasz.',
+                source: 'Źródło: Lista Światowego Dziedzictwa UNESCO – Akropol w Atenach (nr ref. 404).'
+            },
+            {
+                category: 'travel',
+                categoryName: 'Bezpieczeństwo i Prawo Podróżne',
+                question: 'Do czego służy bezpłatny system „Odyseusz” prowadzony przez polskie Ministerstwo Spraw Zagranicznych (MSZ)?',
+                options: [
+                    'Do rezerwacji tanich lotów czarterowych z Polski',
+                    'Do zgłaszania podróży zagranicznych, aby konsul mógł skontaktować się z obywatelem w razie klęski żywiołowej lub kryzysu',
+                    'Do wyrabiania międzynarodowego prawa jazdy online',
+                    'Do sprawdzania rozkładów jazdy pociągów w Europie'
+                ],
+                correct: 1,
+                explanation: 'System Odyseusz (odyseusz.msz.gov.pl) pozwala zarejestrować pobyt za granicą. W sytuacjach nadzwyczajnych (trzęsienia ziemi, zamachy, ewakuacje) MSZ może szybko dotrzeć do zarejestrowanych podróżników i udzielić im pomocy.',
+                source: 'Źródło: Ministerstwo Spraw Zagranicznych RP (gov.pl/web/dyplomacja).'
+            },
+            {
+                category: 'travel',
+                categoryName: 'Etykieta Autostopowa i Nawigacja',
+                question: 'Która zasada jest kluczowa dla bezpieczeństwa i skuteczności podczas podróżowania autostopem?',
+                options: [
+                    'Zatrzymywanie samochodów bezpośrednio na pasie awaryjnym autostrady',
+                    'Wybór miejsca z dobrą widocznością i bezpieczną zatoczką do zatrzymania pojazdu (np. stacja benzynowa, zatoka autobusowa) oraz wysłanie bliskim numeru rejestracyjnego auta',
+                    'Podróżowanie wyłącznie nocą bez elementów odblaskowych',
+                    'Wsiadanie do auta bez wcześniejszego ustalenia kierunku jazdy z kierowcą'
+                ],
+                correct: 1,
+                explanation: 'W większości krajów europejskich stanie pieszo na autostradzie lub drodze ekspresowej jest nielegalne i skrajnie niebezpieczne. Profesjonalni autostopowicze łapią okazję na stacjach benzynowych (MOP) lub w bezpiecznych zatoczkach przed wjazdem na trasę.',
+                source: 'Źródło: Kodeks Drogowy / Poradniki Klubów Autostopowych i PTTK.'
+            },
+            {
+                category: 'geography',
+                categoryName: 'Geografia Świata',
+                question: 'Które jezioro jest najgłębszym i najstarszym jeziorem słodkowodnym na Ziemi, gromadzącym ok. 20% światowych zasobów płynnej wody słodkiej?',
+                options: [
+                    'Jezioro Tanganika (1470 m)',
+                    'Jezioro Bajkał (1642 m)',
+                    'Jezioro Górne (406 m)',
+                    'Jezioro Wiktorii (84 m)'
+                ],
+                correct: 1,
+                explanation: 'Bajkał na Syberii ma maksymalną głębokość 1642 m, a jego wiek szacuje się na 25–30 milionów lat. Jest wpisany na listę UNESCO ze względu na niezwykłą liczbę gatunków endemicznych (np. nerpa bajkalska).',
+                source: 'Źródło: UNESCO World Heritage Centre – Lake Baikal (nr ref. 754).'
+            },
+            {
+                category: 'history',
+                categoryName: 'Historia Odkryć i Zabytków',
+                question: 'Z jakiego kamienia wykute jest starożytne miasto Petra w Jordanii, założone przez Nabatejczyków?',
+                options: [
+                    'Z białego marmuru karraryjskiego',
+                    'Z różowego i czerwonego piaskowca',
+                    'Z czarnego bazaltu wulkanicznego',
+                    'Z wapienia muszlowego'
+                ],
+                correct: 1,
+                explanation: 'Petra, stolica królestwa Nabatejczyków (rozkwit od III w. p.n.e. do I w. n.e.), została wykuta bezpośrednio w skałach z różowego piaskowca. Nabatejczycy stworzyli tam również zaawansowany system tam i kanałów gromadzących wodę na pustyni.',
+                source: 'Źródło: UNESCO World Heritage Centre – Petra (nr ref. 326).'
+            }
+        ];
+
+        // ==========================================
+        // 2. BAZA ATLASU (SZCZYTY, ZABYTKI, NATURA)
+        // ==========================================
+        const atlasData = [
+            {
+                id: 'everest',
+                type: 'peak',
+                typeLabel: 'Najwyższy Szczyt',
+                title: 'Mount Everest (Czomolungma / Sagarmatha)',
+                location: 'Himalaje Wysokie (Granica Nepal / Chiny)',
+                stats: 'Wysokość: 8848,86 m n.p.m.',
+                shortDesc: 'Najwyższy punkt na Ziemi. Pierwsze potwierdzone wejście: 29 maja 1953 r. (Edmund Hillary i Tenzing Norgay).',
+                history: 'Nazwany na cześć brytyjskiego geodety George’a Everesta. Tybetańska nazwa „Czomolungma” oznacza „Boginię Matkę Świata”, a nepalska „Sagarmatha” – „Czoło Nieba”. W 1978 r. Reinhold Messner i Peter Habeler zdobyli szczyt po raz pierwszy bez użycia dodatkowego tlenu z butli. Pierwszego zimowego wejścia dokonali Polacy: Krzysztof Wielicki i Leszek Cichy 17 lutego 1980 r.',
+                travelInfo: 'Wymagane kosztowne zezwolenie (permit) wydawane przez Ministerstwo Turystyki Nepalu lub władze Tybetu oraz obowiązkowe wsparcie licencjonowanego przewodnika (od 2023 r. w Nepalu obowiązuje zakaz samotnego trekkingu bez przewodnika w większości parków narodowych).',
+                osmUrl: 'https://www.openstreetmap.org/#map=13/27.9881/86.9250'
+            },
+            {
+                id: 'k2',
+                type: 'peak',
+                typeLabel: 'Najwyższy Szczyt',
+                title: 'K2 (Chhogori)',
+                location: 'Karakorum (Granica Pakistan / Chiny)',
+                stats: 'Wysokość: 8611 m n.p.m.',
+                shortDesc: 'Drugi co do wysokości szczyt Ziemi, uznawany za najtrudniejszy technicznie ośmiotysięcznik.',
+                history: 'Zdobyty po raz pierwszy 31 lipca 1954 r. przez włoską wyprawę (Achille Compagnoni i Lino Lacedelli). K2 było ostatnim ośmiotysięcznikiem zdobytym zimą – dokonała tego 16 stycznia 2021 r. dziesięcioosobowa wyprawa Szerpów pod wodzą Nirmala Purji i Mingmy Gyalje Sherpy.',
+                travelInfo: 'Trekking do bazy pod K2 (Concordia) wiedzie lodowcem Baltoro z miejscowości Askole w Pakistanie. Wymaga doskonałej kondycji, aklimatyzacji i pozwolenia rządu Pakistanu.',
+                osmUrl: 'https://www.openstreetmap.org/#map=13/35.8825/76.5133'
+            },
+            {
+                id: 'petra',
+                type: 'monument',
+                typeLabel: 'Zabytek UNESCO',
+                title: 'Petra – Skalne Miasto Nabatejczyków',
+                location: 'Ma’an, Jordania',
+                stats: 'Powstanie: ok. III w. p.n.e. – I w. n.e.',
+                shortDesc: 'Starożytna stolica Nabatejczyków wykuta w różowym piaskowcu, ukryta w wąwozie As-Sik.',
+                history: 'Położona na skrzyżowaniu starożytnych szlaków handlowych kadzidła i jedwabiu. Po trzęsieniu ziemi w 363 r. n.e. i zmianie szlaków handlowych opuszczona. Dla świata zachodniego odkryta ponownie w 1812 r. przez szwajcarskiego podróżnika Johanna Ludwiga Burckhardta.',
+                travelInfo: 'Najlepiej zwiedzać wcześnie rano, wchodząc przez 1,2-kilometrowy wąwóz As-Sik. Oficjalne ceny biletów publikuje Petra Development & Tourism Region Authority (PDT).',
+                osmUrl: 'https://www.openstreetmap.org/#map=15/30.3285/35.4444'
+            },
+            {
+                id: 'colosseum',
+                type: 'monument',
+                typeLabel: 'Zabytek UNESCO',
+                title: 'Koloseum (Amfiteatr Flawiuszów)',
+                location: 'Rzym, Włochy',
+                stats: 'Budowa: 70–80 r. n.e.',
+                shortDesc: 'Największy amfiteatr starożytnego Rzymu, mogący pomieścić od 50 000 do 80 000 widzów.',
+                history: 'Budowę rozpoczął cesarz Wespazjan z dynastii Flawiuszów na miejscu sztucznego jeziora należącego do Złotego Domu Nerona, a ukończył jego syn Tytus. Posiadał zaawansowany system wind i zapadni (hypogeum) oraz rozsuwane płócienne zadaszenie (velarium) chroniące widzów przed słońcem.',
+                travelInfo: 'Ze względu na ogromne zainteresowanie bilety należy rezerwować z wyprzedzeniem wyłącznie na oficjalnej stronie Parco Archeologico del Colosseo, aby uniknąć zawyżonych cen pośredników.',
+                osmUrl: 'https://www.openstreetmap.org/#map=17/41.8902/12.4922'
+            },
+            {
+                id: 'grandcanyon',
+                type: 'nature',
+                typeLabel: 'Cud Natury UNESCO',
+                title: 'Wielki Kanion Kolorado',
+                location: 'Arizona, Stany Zjednoczone',
+                stats: 'Długość: ok. 446 km | Głębokość: do 1857 m',
+                shortDesc: 'Potężny przełom rzeki Kolorado odsłaniający blisko 2 miliardy lat historii geologicznej Ziemi.',
+                history: 'Ukształtowany przez erozję rzeki Kolorado podczas wypiętrzania Wyżyny Kolorado przez ostatnie 5–6 milionów lat. Zamieszkiwany od tysięcy lat przez rdzenne ludy Ameryki (m.in. Havasupai i Hopi). Park Narodowy utworzono w 1919 r.',
+                travelInfo: 'Krawędź południowa (South Rim) jest otwarta przez cały rok. Zejście na dno kanionu i powrót tego samego dnia nie są zalecane przez strażników parku (NPS) ze względu na ekstremalne różnice temperatur.',
+                osmUrl: 'https://www.openstreetmap.org/#map=12/36.1069/-112.1129'
+            },
+            {
+                id: 'rysy',
+                type: 'peak',
+                typeLabel: 'Najwyższy Szczyt Polski',
+                title: 'Rysy (Wierzchołek graniczny)',
+                location: 'Tatry Wysokie (Granica Polska / Słowacja)',
+                stats: 'Wysokość: 2499 m n.p.m. (PL) / 2501 m n.p.m. (SK)',
+                shortDesc: 'Najwyżej położony punkt Polski, oferujący panoramę na ponad 80 tatrzańskich szczytów.',
+                history: 'Pierwszego znanego wejścia dokonali Eduard Blásy i przewodnik Ján Ruman Driečny w 1840 r. W 1899 r. na szczyt weszli Maria Skłodowska-Curie i Piotr Curie. Pomiary geodezyjne z 2020 r. doprecyzowały wysokość polskiego wierzchołka na 2499 m n.p.m.',
+                travelInfo: 'Szlak od strony polskiej (znad Morskiego Oka) jest ubezpieczony łańcuchami i wymaga obycia z ekspozycją. Od strony słowackiej (od Popradzkiego Stawu) trasa jest łatwiejsza technicznie, ale zamknięta w sezonie zimowym (1 listopada – 31 maja).',
+                osmUrl: 'https://www.openstreetmap.org/#map=15/49.1795/20.0881'
+            }
+        ];
+
+        // ==========================================
+        // 3. SPOŁECZNOŚCI, GRUPY I FORA PODRÓŻNICZE
+        // ==========================================
+        const communitiesData = [
+            {
+                name: 'Fly4free.pl – Forum Podróżników',
+                type: 'Forum Dyskusyjne',
+                tags: ['tanie loty', 'relacje', 'porady', 'wizy', 'cały świat'],
+                desc: 'Największe polskie forum podróżnicze. Tysiące aktualnych relacji z wypraw, porady wizowe, transportowe oraz sekcja szukania towarzyszy podróży.',
+                url: 'https://www.fly4free.pl/forum/'
+            },
+            {
+                name: 'Autostopem przez Świat / Grupy Autostopowe',
+                type: 'Społeczność i Autostop',
+                tags: ['autostop', 'niski budżet', 'przygoda', 'europa', 'azja'],
+                desc: 'Społeczność zrzeszająca miłośników podróżowania autostopem, wymiany doświadczeń o najlepszych miejscach wylotowych (Hitchwiki) i bezpieczeństwie.',
+                url: 'https://hitchwiki.org/en/Main_Page'
+            },
+            {
+                name: 'Polskie Towarzystwo Turystyczno-Krajoznawcze (PTTK)',
+                type: 'Stowarzyszenie i Kluby',
+                tags: ['góry', 'szlaki', 'odznaki', 'polska', 'przewodnicy'],
+                desc: 'Najstarsza w Polsce organizacja skupiająca turystów górskich, pieszych, kajakowych i rowerowych. Prowadzi schroniska górskie i szlaki.',
+                url: 'https://pttk.pl/'
+            },
+            {
+                name: 'Couchsurfing – Globalna Społeczność',
+                type: 'Wymiana Gościnności',
+                tags: ['noclegi', 'lokalna kultura', 'spotkania', 'świat'],
+                desc: 'Platforma łącząca podróżników z mieszkańcami niemal każdego kraju na świecie – umożliwia wspólne zwiedzanie, spotkania i wymianę kulturową.',
+                url: 'https://www.couchsurfing.com/'
+            },
+            {
+                name: 'Reddit: r/travel & r/solotravel',
+                type: 'Międzynarodowe Forum',
+                tags: ['solo', 'świat', 'bezpieczeństwo', 'trasy', 'angielski'],
+                desc: 'Ogromna międzynarodowa społeczność podróżników dzieląca się sprawdzonymi trasami, budżetami i ostrzeżeniami w czasie rzeczywistym.',
+                url: 'https://www.reddit.com/r/travel/'
+            },
+            {
+                name: 'Klub Podróżników Śródziemie / Festiwale (Kolosy)',
+                type: 'Spotkania i Prelekcje',
+                tags: ['prelekcje', 'wyprawy', 'polska', 'inspiracje'],
+                desc: 'Oficjalny serwis największych w Europie spotkań podróżników, żeglarzy i alpinistów – Kolosy w Gdyni oraz prelekcje podróżnicze.',
+                url: 'https://kolosy.pl/'
+            }
+        ];
+
+        // ==========================================
+        // 4. BIBLIOTEKA ZWERYFIKOWANYCH ŹRÓDEŁ I FILMÓW
+        // ==========================================
+        const libraryData = [
+            {
+                category: 'gov',
+                badge: 'Ministerstwo / Oficjalne',
+                title: 'MSZ RP – Informacje dla podróżujących i System Odyseusz',
+                desc: 'Oficjalne ostrzeżenia dla podróżujących, wymogi wizowe, paszportowe i zdrowotne dla każdego państwa świata aktualizowane przez polskie placówki dyplomatyczne.',
+                url: 'https://www.gov.pl/web/dyplomacja/informacje-dla-podrozujacych'
+            },
+            {
+                category: 'gov',
+                badge: 'Organizacja ONZ',
+                title: 'Lista Światowego Dziedzictwa UNESCO',
+                desc: 'Oficjalna baza wszystkich obiektów dziedzictwa kulturowego i przyrodniczego ludzkości wraz z dokumentacją historyczną i mapami.',
+                url: 'https://whc.unesco.org/en/list/'
+            },
+            {
+                category: 'video',
+                badge: 'Darmowe Filmy i Dokumenty',
+                title: 'ARTE.tv – Filmy dokumentalne (Podróże, Historia, Natura)',
+                desc: 'Bezpłatne, wysokiej jakości europejskie filmy dokumentalne z polskimi napisami o geografii, cywilizacjach, ekologii i kulturach świata.',
+                url: 'https://www.arte.tv/pl/videos/podroze-i-odkrycia/'
+            },
+            {
+                category: 'video',
+                badge: 'Kanał Dokumentalny',
+                title: 'DW Documentary (Deutsche Welle) – Dokumenty Geograficzne',
+                desc: 'Oficjalny, darmowy kanał dokumentalny prezentujący reportaże z najtrudniej dostępnych zakątków świata, najwyższych gór i szlaków handlowych.',
+                url: 'https://www.youtube.com/@DWDocumentary'
+            },
+            {
+                category: 'maps',
+                badge: 'Mapy i Nawigacja',
+                title: 'OpenStreetMap (OSM) – Otwarta Mapa Świata',
+                desc: 'Najbardziej szczegółowa, tworzona przez społeczność mapa świata zawierająca szlaki górskie, schroniska, źródła wody i zabytki.',
+                url: 'https://www.openstreetmap.org/'
+            },
+            {
+                category: 'maps',
+                badge: 'Mapy Górskie i Turystyczne',
+                title: 'Mapa-Turystyczna.pl – Planowanie tras górskich',
+                desc: 'Precyzyjne czasy przejść, przewyższenia i przebieg szlaków w polskich, czeskich i słowackich górach.',
+                url: 'https://mapa-turystyczna.pl/'
+            },
+            {
+                category: 'edu',
+                badge: 'Towarzystwo Naukowe',
+                title: 'Polskie Towarzystwo Geograficzne (PTG)',
+                desc: 'Publikacje naukowe, olimpiady geograficzne, konferencje oraz wiedza o środowisku przyrodniczym i społeczno-ekonomicznym świata.',
+                url: 'https://ptgeo.org.pl/'
+            },
+            {
+                category: 'edu',
+                badge: 'Edukacja i Klimat',
+                title: 'NASA Earth Observatory – Zdjęcia satelitarne i geografia',
+                desc: 'Oficjalne publikacje NASA dokumentujące zmiany klimatyczne, wulkany, lodowce oraz zjawiska geograficzne z orbity.',
+                url: 'https://earthobservatory.nasa.gov/'
+            },
+            {
+                category: 'gov',
+                badge: 'Bezpieczeństwo w Górach',
+                title: 'TOPR i GOPR – Komunikaty lawinowe i poradniki górskie',
+                desc: 'Oficjalne serwisy ratownictwa górskiego z aktualnymi warunkami na szlakach i zasadami bezpiecznego poruszania się w terenie wysokogórskim.',
+                url: 'https://lawiny.topr.pl/'
+            }
+        ];
+
+        // ==========================================
+        // 5. ODZNAKI W PASZPORCIE GRACZA
+        // ==========================================
+        const badgesList = [
+            { id: 'first_step', name: 'Pierwszy Krok', desc: 'Odpowiedz na 1 pytanie', icon: 'fa-shoe-prints', reqXp: 10 },
+            { id: 'hitchhiker', name: 'Autostopowicz', desc: 'Zdobądź 30 XP', icon: 'fa-thumbs-up', reqXp: 30 },
+            { id: 'historian', name: 'Znawca Zabytków', desc: 'Zdobądź 60 XP', icon: 'fa-landmark', reqXp: 60 },
+            { id: 'mountaineer', name: 'Zdobywca Szczytów', desc: 'Zdobądź 100 XP', icon: 'fa-mountain', reqXp: 100 },
+            { id: 'cartographer', name: 'Kartograf', desc: 'Odwiedź zakładkę Atlas', icon: 'fa-map', reqAction: 'atlas' },
+            { id: 'planner', name: 'Organizator Wypraw', desc: 'Sprawdź Planer Podróży', icon: 'fa-suitcase', reqAction: 'planner' },
+            { id: 'scholar', name: 'Badacz Źródeł', desc: 'Otwórz Bibliotekę', icon: 'fa-book-open', reqAction: 'library' },
+            { id: 'globetrotter', name: 'Globtroter', desc: 'Zdobądź 150 XP', icon: 'fa-earth-europe', reqXp: 150 }
+        ];
+
+        // ==========================================
+        // 6. STAN GRY (ZAPISYWANY W LOCALSTORAGE)
+        // ==========================================
+        let gameState = {
+            xp: 0,
+            streak: 0,
+            visitedTabs: ['game'],
+            answeredQuestions: []
+        };
+
+        let currentQuizList = [...quizDatabase];
+        let currentQuestionIndex = 0;
+        let questionAnswered = false;
+
+        // ==========================================
+        // 7. SYSTEM AUDIO (TONE.JS - MUZYKA I SFX)
+        // ==========================================
+        let sfxEnabled = true;
+        let musicPlaying = false;
+        let bgmLoop = null;
+        let synth = null;
+        let bgmSynth = null;
+
+        function initAudio() {
+            if (!synth) {
+                synth = new Tone.PolySynth(Tone.Synth, {
+                    oscillator: { type: 'triangle' },
+                    envelope: { attack: 0.02, decay: 0.1, sustain: 0.2, release: 0.5 }
+                }).toDestination();
+                synth.volume.value = -10;
+            }
+            if (!bgmSynth) {
+                bgmSynth = new Tone.PolySynth(Tone.AMSynth, {
+                    harmonicity: 1.5,
+                    envelope: { attack: 0.5, decay: 0.5, sustain: 0.6, release: 1.5 }
+                }).toDestination();
+                bgmSynth.volume.value = -22; // Subtelna muzyka w tle
+            }
+        }
+
+        function playSFX(type) {
+            if (!sfxEnabled) return;
+            try {
+                if (Tone.context.state !== 'running') {
+                    Tone.start();
+                }
+                initAudio();
+                const now = Tone.now();
+                if (type === 'click') {
+                    synth.triggerAttackRelease('C5', '32n', now);
+                } else if (type === 'correct') {
+                    synth.triggerAttackRelease('C5', '16n', now);
+                    synth.triggerAttackRelease('E5', '16n', now + 0.1);
+                    synth.triggerAttackRelease('G5', '8n', now + 0.2);
+                } else if (type === 'wrong') {
+                    synth.triggerAttackRelease('E3', '8n', now);
+                    synth.triggerAttackRelease('D#3', '4n', now + 0.15);
+                } else if (type === 'badge') {
+                    synth.triggerAttackRelease(['C5', 'E5', 'G5', 'C6'], '4n', now);
+                }
+            } catch (e) {
+                // Ignoruj błędy audio przed interakcją użytkownika
+            }
+        }
+
+        async function toggleMusic() {
+            await Tone.start();
+            initAudio();
+
+            const icon = document.getElementById('icon-music');
+            const indicator = document.getElementById('music-indicator');
+
+            if (!musicPlaying) {
+                // Spokojna, podróżnicza progresja akordów (pentatonika / ambient)
+                const chords = [
+                    ['C4', 'E4', 'G4', 'B4'],
+                    ['A3', 'C4', 'E4', 'G4'],
+                    ['F3', 'A3', 'C4', 'E4'],
+                    ['G3', 'B3', 'D4', 'F4']
+                ];
+                let step = 0;
+
+                bgmLoop = new Tone.Loop((time) => {
+                    bgmSynth.triggerAttackRelease(chords[step % chords.length], '1n', time);
+                    step++;
+                }, '2n').start(0);
+
+                Tone.Transport.bpm.value = 75;
+                Tone.Transport.start();
+                musicPlaying = true;
+                icon.classList.remove('text-slate-400');
+                icon.classList.add('text-emerald-500');
+                indicator.classList.remove('hidden');
+                showToast('Włączono relaksującą muzykę podróżniczą w tle', 'info');
+            } else {
+                Tone.Transport.stop();
+                if (bgmLoop) bgmLoop.dispose();
+                musicPlaying = false;
+                icon.classList.add('text-slate-400');
+                icon.classList.remove('text-emerald-500');
+                indicator.classList.add('hidden');
+                showToast('Wyłączono muzykę w tle', 'info');
+            }
+        }
+
+        function toggleSFX() {
+            sfxEnabled = !sfxEnabled;
+            const icon = document.getElementById('icon-sfx');
+            if (sfxEnabled) {
+                icon.className = 'fa-solid fa-volume-high';
+                playSFX('click');
+                showToast('Efekty dźwiękowe włączone', 'info');
+            } else {
+                icon.className = 'fa-solid fa-volume-xmark text-slate-400';
+                showToast('Efekty dźwiękowe wyciszone', 'info');
+            }
+        }
+
+        // ==========================================
+        // 8. POWIADOMIENIA (ZAMIAST ALERT())
+        // ==========================================
+        function showToast(message, type = 'info') {
+            const container = document.getElementById('toast-container');
+            const toast = document.createElement('div');
+            
+            const colors = {
+                info: 'bg-slate-800 text-white border-slate-700',
+                success: 'bg-emerald-600 text-white border-emerald-500',
+                badge: 'bg-amber-500 text-slate-950 font-bold border-amber-400'
+            };
+
+            toast.className = `px-4 py-3 rounded-xl shadow-lg border text-xs sm:text-sm flex items-center gap-2.5 transform transition-all duration-300 translate-y-2 opacity-0 ${colors[type] || colors.info}`;
+            toast.innerHTML = `<i class="fa-solid ${type === 'badge' ? 'fa-award' : 'fa-compass'}"></i> <span>${message}</span>`;
+            
+            container.appendChild(toast);
+            requestAnimationFrame(() => {
+                toast.classList.remove('translate-y-2', 'opacity-0');
+            });
+
+            setTimeout(() => {
+                toast.classList.add('opacity-0', 'translate-y-2');
+                setTimeout(() => toast.remove(), 300);
+            }, 3200);
+        }
+
+        // ==========================================
+        // 9. TRYB CIEMNY I NAWIGACJA ZAKŁADEK
+        // ==========================================
+        function toggleDarkMode() {
+            playSFX('click');
+            const html = document.documentElement;
+            const icon = document.getElementById('icon-theme');
+            if (html.classList.contains('dark')) {
+                html.classList.remove('dark');
+                icon.className = 'fa-solid fa-moon';
+                localStorage.setItem('odkrywca_theme', 'light');
+            } else {
+                html.classList.add('dark');
+                icon.className = 'fa-solid fa-sun';
+                localStorage.setItem('odkrywca_theme', 'dark');
+            }
+        }
+
+        function switchTab(tabId) {
+            playSFX('click');
+            // Ukryj wszystkie sekcje
+            ['game', 'atlas', 'planner', 'library'].forEach(id => {
+                document.getElementById(`view-${id}`).classList.add('hidden');
+                const btn = document.getElementById(`tab-${id}`);
+                btn.classList.remove('bg-brand-600', 'text-white', 'shadow-sm');
+                btn.classList.add('text-slate-600', 'dark:text-slate-300');
+            });
+
+            // Pokaż wybraną
+            document.getElementById(`view-${tabId}`).classList.remove('hidden');
+            const activeBtn = document.getElementById(`tab-${tabId}`);
+            activeBtn.classList.add('bg-brand-600', 'text-white', 'shadow-sm');
+            activeBtn.classList.remove('text-slate-600', 'dark:text-slate-300');
+
+            // Zapisz odwiedzoną zakładkę dla odznak
+            if (!gameState.visitedTabs.includes(tabId)) {
+                gameState.visitedTabs.push(tabId);
+                saveProgress();
+                updateUIStats();
+            }
+        }
+
+        // ==========================================
+        // 10. SILNIK QUIZU I POSTĘPU GRACZA
+        // ==========================================
+        function startQuiz(category) {
+            playSFX('click');
+            if (category === 'all') {
+                currentQuizList = [...quizDatabase].sort(() => Math.random() - 0.5);
+            } else {
+                currentQuizList = quizDatabase.filter(q => q.category === category);
+            }
+            currentQuestionIndex = 0;
+            renderQuestion();
+        }
+
+        function renderQuestion() {
+            questionAnswered = false;
+            const q = currentQuizList[currentQuestionIndex];
+            
+            document.getElementById('quiz-category-badge').textContent = `Kategoria: ${q.categoryName}`;
+            document.getElementById('quiz-current-num').textContent = currentQuestionIndex + 1;
+            document.getElementById('quiz-total-num').textContent = currentQuizList.length;
+            document.getElementById('quiz-question-text').textContent = q.question;
+            document.getElementById('quiz-explanation').classList.add('hidden');
+
+            const optionsContainer = document.getElementById('quiz-options');
+            optionsContainer.innerHTML = '';
+
+            const letters = ['A', 'B', 'C', 'D'];
+            q.options.forEach((optText, idx) => {
+                const btn = document.createElement('button');
+                btn.className = 'option-btn text-left p-4 rounded-xl border-2 border-slate-200 dark:border-slate-700 hover:border-brand-500 dark:hover:border-brand-400 bg-slate-50/50 dark:bg-slate-800/50 transition flex items-start gap-3 font-medium text-sm sm:text-base';
+                btn.innerHTML = `
+                    <span class="w-7 h-7 rounded-lg bg-white dark:bg-slate-700 border border-slate-200 dark:border-slate-600 flex items-center justify-center font-bold text-xs shrink-0 mt-0.5">${letters[idx]}</span>
+                    <span>${optText}</span>
+                `;
+                btn.onclick = () => checkAnswer(idx, btn);
+                optionsContainer.appendChild(btn);
+            });
+        }
+
+        function checkAnswer(selectedIndex, btnElement) {
+            if (questionAnswered) return;
+            questionAnswered = true;
+
+            const q = currentQuizList[currentQuestionIndex];
+            const allBtns = document.querySelectorAll('.option-btn');
+            const feedbackTitle = document.getElementById('quiz-feedback-title');
+            const explanationBox = document.getElementById('quiz-explanation');
+
+            allBtns.forEach((b, i) => {
+                b.disabled = true;
+                if (i === q.correct) {
+                    b.classList.remove('border-slate-200', 'dark:border-slate-700');
+                    b.classList.add('border-emerald-500', 'bg-emerald-50', 'dark:bg-emerald-950/50', 'text-emerald-900', 'dark:text-emerald-200');
+                }
+            });
+
+            if (selectedIndex === q.correct) {
+                playSFX('correct');
+                gameState.xp += 20;
+                gameState.streak += 1;
+                feedbackTitle.innerHTML = '<i class="fa-solid fa-circle-check text-emerald-500 text-lg"></i> <span class="text-emerald-600 dark:text-emerald-400">Świetnie! +20 XP do Paszportu Podróżnika</span>';
+            } else {
+                playSFX('wrong');
+                gameState.streak = 0;
+                btnElement.classList.remove('border-slate-200', 'dark:border-slate-700');
+                btnElement.classList.add('border-rose-500', 'bg-rose-50', 'dark:bg-rose-950/50', 'text-rose-900', 'dark:text-rose-200');
+                feedbackTitle.innerHTML = '<i class="fa-solid fa-circle-xmark text-rose-500 text-lg"></i> <span class="text-rose-600 dark:text-rose-400">Tym razem pudło – sprawdź ciekawostkę poniżej:</span>';
+            }
+
+            document.getElementById('quiz-explanation-text').textContent = q.explanation;
+            document.getElementById('quiz-source-tag').textContent = q.source;
+            explanationBox.classList.remove('hidden');
+
+            saveProgress();
+            updateUIStats();
+        }
+
+        function nextQuestion() {
+            playSFX('click');
+            currentQuestionIndex++;
+            if (currentQuestionIndex >= currentQuizList.length) {
+                currentQuestionIndex = 0;
+                showToast('Ukończono serię pytań! Rozpoczynamy kolejną rundę ekspedycji.', 'success');
+            }
+            renderQuestion();
+        }
+
+        // ==========================================
+        // 11. RENDEROWANIE ATLASU, SPOŁECZNOŚCI I BIBLIOTEKI
+        // ==========================================
+        function renderAtlas(filter = 'all') {
+            const grid = document.getElementById('atlas-grid');
+            grid.innerHTML = '';
+
+            const filtered = filter === 'all' ? atlasData : atlasData.filter(item => item.type === filter);
+
+            filtered.forEach(item => {
+                const badgeColor = item.type === 'peak' 
+                    ? 'bg-sky-100 text-sky-800 dark:bg-sky-900/50 dark:text-sky-300' 
+                    : item.type === 'monument' 
+                        ? 'bg-amber-100 text-amber-800 dark:bg-amber-900/50 dark:text-amber-300'
+                        : 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/50 dark:text-emerald-300';
+
+                const card = document.createElement('div');
+                card.className = 'card-hover bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 flex flex-col justify-between shadow-sm cursor-pointer';
+                card.onclick = () => openAtlasModal(item);
+                card.innerHTML = `
+                    <div class="space-y-3">
+                        <div class="flex items-center justify-between gap-2">
+                            <span class="text-[11px] font-bold uppercase tracking-wider px-2.5 py-1 rounded-md ${badgeColor}">${item.typeLabel}</span>
+                            <span class="text-xs font-semibold text-slate-500 dark:text-slate-400">${item.stats}</span>
+                        </div>
+                        <h3 class="font-display text-lg font-bold text-slate-900 dark:text-white">${item.title}</h3>
+                        <p class="text-xs text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
+                            <i class="fa-solid fa-location-dot text-rose-500"></i> ${item.location}
+                        </p>
+                        <p class="text-sm text-slate-600 dark:text-slate-300 line-clamp-3">${item.shortDesc}</p>
+                    </div>
+                    <div class="pt-4 mt-4 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-xs font-semibold text-brand-600 dark:text-brand-400">
+                        <span>Poznaj historię i dojazd</span>
+                        <i class="fa-solid fa-arrow-right"></i>
+                    </div>
+                `;
+                grid.appendChild(card);
+            });
+        }
+
+        function filterAtlas(type) {
+            playSFX('click');
+            document.querySelectorAll('.atlas-filter-btn').forEach(btn => {
+                btn.classList.remove('bg-brand-600', 'text-white');
+                btn.classList.add('bg-slate-100', 'dark:bg-slate-800', 'text-slate-700', 'dark:text-slate-300');
+            });
+            event.target.classList.add('bg-brand-600', 'text-white');
+            event.target.classList.remove('bg-slate-100', 'dark:bg-slate-800', 'text-slate-700', 'dark:text-slate-300');
+            renderAtlas(type);
+        }
+
+        function openAtlasModal(item) {
+            playSFX('click');
+            document.getElementById('modal-category').textContent = `${item.typeLabel} • ${item.stats}`;
+            document.getElementById('modal-title').textContent = item.title;
+            document.getElementById('modal-location').querySelector('span').textContent = item.location;
+            document.getElementById('modal-map-link').href = item.osmUrl;
+            
+            document.getElementById('modal-body').innerHTML = `
+                <div class="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/70 space-y-1.5">
+                    <h4 class="font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                        <i class="fa-solid fa-scroll text-amber-500"></i> Historia powstania i odkrycia
+                    </h4>
+                    <p>${item.history}</p>
+                </div>
+                <div class="p-4 rounded-xl bg-brand-50/70 dark:bg-brand-950/30 border border-brand-100 dark:border-brand-900/50 space-y-1.5">
+                    <h4 class="font-bold text-brand-900 dark:text-brand-300 flex items-center gap-2">
+                        <i class="fa-solid fa-compass text-brand-500"></i> Wskazówki praktyczne dla podróżnika
+                    </h4>
+                    <p>${item.travelInfo}</p>
+                </div>
+            `;
+            document.getElementById('atlas-modal').classList.remove('hidden');
+        }
+
+        function closeAtlasModal() {
+            playSFX('click');
+            document.getElementById('atlas-modal').classList.add('hidden');
+        }
+
+        function renderCommunities(query = '') {
+            const grid = document.getElementById('communities-grid');
+            grid.innerHTML = '';
+            const q = query.toLowerCase().trim();
+
+            const filtered = communitiesData.filter(c => 
+                c.name.toLowerCase().includes(q) || 
+                c.desc.toLowerCase().includes(q) || 
+                c.tags.some(t => t.includes(q))
+            );
+
+            if (filtered.length === 0) {
+                grid.innerHTML = `<div class="col-span-full text-center py-8 text-sm text-slate-500">Brak społeczności pasujących do frazy „${query}”. Spróbuj wpisać np. „autostop”, „góry” lub „loty”.</div>`;
+                return;
+            }
+
+            filtered.forEach(c => {
+                const tagsHtml = c.tags.map(t => `<span class="text-[10px] px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400">#${t}</span>`).join(' ');
+                const card = document.createElement('div');
+                card.className = 'p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/40 flex flex-col justify-between gap-3';
+                card.innerHTML = `
+                    <div class="space-y-2">
+                        <span class="text-[11px] font-bold text-emerald-600 dark:text-emerald-400 uppercase">${c.type}</span>
+                        <h4 class="font-bold text-base text-slate-900 dark:text-white">${c.name}</h4>
+                        <p class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">${c.desc}</p>
+                        <div class="flex flex-wrap gap-1 pt-1">${tagsHtml}</div>
+                    </div>
+                    <a href="${c.url}" target="_blank" rel="noopener noreferrer" class="mt-2 inline-flex items-center justify-center gap-2 px-3 py-2 rounded-lg bg-white dark:bg-slate-800 hover:bg-brand-50 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 text-xs font-semibold text-brand-600 dark:text-brand-400 transition">
+                        Przejdź do społeczności <i class="fa-solid fa-arrow-up-right-from-square"></i>
+                    </a>
+                `;
+                grid.appendChild(card);
+            });
+        }
+
+        function filterCommunities() {
+            const val = document.getElementById('community-search').value;
+            renderCommunities(val);
+        }
+
+        function renderLibrary(filter = 'all') {
+            const grid = document.getElementById('library-grid');
+            grid.innerHTML = '';
+
+            const filtered = filter === 'all' ? libraryData : libraryData.filter(item => item.category === filter);
+
+            filtered.forEach(item => {
+                const card = document.createElement('a');
+                card.href = item.url;
+                card.target = '_blank';
+                card.rel = 'noopener noreferrer';
+                card.className = 'card-hover bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 flex flex-col justify-between shadow-sm';
+                card.innerHTML = `
+                    <div class="space-y-2.5">
+                        <span class="inline-block text-[11px] font-bold uppercase tracking-wider px-2.5 py-1 rounded-md bg-brand-50 text-brand-700 dark:bg-brand-900/40 dark:text-brand-300">
+                            ${item.badge}
+                        </span>
+                        <h3 class="font-display font-bold text-base text-slate-900 dark:text-white">${item.title}</h3>
+                        <p class="text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed">${item.desc}</p>
+                    </div>
+                    <div class="pt-4 mt-4 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-xs font-semibold text-emerald-600 dark:text-emerald-400">
+                        <span>Otwórz oficjalne źródło</span>
+                        <i class="fa-solid fa-arrow-up-right-from-square"></i>
+                    </div>
+                `;
+                grid.appendChild(card);
+            });
+        }
+
+        function filterLibrary(cat) {
+            playSFX('click');
+            document.querySelectorAll('.lib-filter-btn').forEach(btn => {
+                btn.classList.remove('bg-brand-600', 'text-white');
+                btn.classList.add('bg-slate-100', 'dark:bg-slate-800', 'text-slate-700', 'dark:text-slate-300');
+            });
+            event.target.classList.add('bg-brand-600', 'text-white');
+            event.target.classList.remove('bg-slate-100', 'dark:bg-slate-800', 'text-slate-700', 'dark:text-slate-300');
+            renderLibrary(cat);
+        }
+
+        // ==========================================
+        // 12. AKTUALIZACJA PASZPORTU, RANGI I PAMIĘCI
+        // ==========================================
+        function updateUIStats() {
+            document.getElementById('header-xp').textContent = gameState.xp;
+            document.getElementById('mobile-xp').textContent = gameState.xp;
+            document.getElementById('quiz-streak').textContent = gameState.streak;
+
+            // Ranga podróżnika
+            let rank = 'Początkujący Turysta';
+            if (gameState.xp >= 150) rank = 'Mistrz Geografii i Odkrywca';
+            else if (gameState.xp >= 100) rank = 'Doświadczony Podróżnik';
+            else if (gameState.xp >= 40) rank = 'Wędrowiec i Autostopowicz';
+
+            document.getElementById('header-rank').textContent = rank;
+            document.getElementById('mobile-rank').textContent = rank;
+
+            // Odznaki
+            const badgesGrid = document.getElementById('badges-grid');
+            badgesGrid.innerHTML = '';
+            let unlockedCount = 0;
+
+            badgesList.forEach(b => {
+                const isUnlocked = (b.reqXp && gameState.xp >= b.reqXp) || 
+                                   (b.reqAction && gameState.visitedTabs.includes(b.reqAction));
+                if (isUnlocked) unlockedCount++;
+
+                const div = document.createElement('div');
+                div.className = `p-3 rounded-xl border text-center transition ${
+                    isUnlocked 
+                    ? 'bg-amber-50/70 dark:bg-amber-950/30 border-amber-300 dark:border-amber-700/70' 
+                    : 'bg-slate-50 dark:bg-slate-800/40 border-slate-200 dark:border-slate-800 opacity-50 grayscale'
+                }`;
+                div.innerHTML = `
+                    <div class="w-10 h-10 rounded-full mx-auto flex items-center justify-center mb-2 ${
+                        isUnlocked ? 'bg-amber-500 text-slate-950 shadow-sm' : 'bg-slate-200 dark:bg-slate-700 text-slate-500'
+                    }">
+                        <i class="fa-solid ${b.icon}"></i>
+                    </div>
+                    <div class="font-bold text-xs text-slate-900 dark:text-white">${b.name}</div>
+                    <div class="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5">${b.desc}</div>
+                `;
+                badgesGrid.appendChild(div);
+            });
+
+            document.getElementById('header-badges').textContent = unlockedCount;
+            document.getElementById('mobile-badges').textContent = unlockedCount;
+        }
+
+        function saveProgress() {
+            localStorage.setItem('odkrywca_state', JSON.stringify(gameState));
+        }
+
+        function loadProgress() {
+            const saved = localStorage.getItem('odkrywca_state');
+            if (saved) {
+                try {
+                    gameState = JSON.parse(saved);
+                } catch (e) {}
+            }
+            const savedTheme = localStorage.getItem('odkrywca_theme');
+            if (savedTheme === 'dark' || (!savedTheme && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
+                document.documentElement.classList.add('dark');
+                document.getElementById('icon-theme').className = 'fa-solid fa-sun';
+            }
+        }
+
+        function resetProgress() {
+            playSFX('click');
+            gameState = { xp: 0, streak: 0, visitedTabs: ['game'], answeredQuestions: [] };
+            saveProgress();
+            updateUIStats();
+            startQuiz('all');
+            showToast('Zresetowano postęp paszportu podróżnika.', 'info');
+        }
+
+        function openAuthorModal() {
+            playSFX('click');
+            document.getElementById('author-modal').classList.remove('hidden');
+        }
+
+        function closeAuthorModal() {
+            playSFX('click');
+            document.getElementById('author-modal').classList.add('hidden');
+        }
+
+        // Inicjalizacja aplikacji po załadowaniu okna
+        window.onload = function () {
+            loadProgress();
+            updateUIStats();
+            renderQuestion();
+            renderAtlas('all');
+            renderCommunities('');
+            renderLibrary('all');
+        };
+    </script>
+</body>
+</html>
